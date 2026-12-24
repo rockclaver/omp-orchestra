@@ -51,8 +51,8 @@ Install Oh My Pi first, then re-run this script."
 fi
 
 # ── Tier table ────────────────────────────────────────────────────────────────
-ANTH_FRONTIER="anthropic/claude-fable-5-1, anthropic/claude-opus-5-5"
-ANTH_STRONG="anthropic/claude-sonnet-5-5"
+ANTH_FRONTIER="anthropic/claude-fable-5-2, anthropic/claude-opus-5-6"
+ANTH_STRONG="anthropic/claude-sonnet-5-6"
 ANTH_CHAIN_FRONTIER='["openrouter/deepseek/deepseek-v4-pro"]'
 ANTH_CHAIN_STRONG='["openrouter/deepseek/deepseek-v4-pro"]'
 OAI_FRONTIER="openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna"
@@ -86,42 +86,42 @@ case "$PROFILE" in
     # starts on a different Claude model than the planner side instead.
     SIDE_A_FRONTIER="$ANTH_FRONTIER"
     SIDE_A_STRONG="$ANTH_STRONG"
-    SIDE_A_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-5"]'
+    SIDE_A_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-6"]'
     SIDE_A_CHAIN_STRONG='["anthropic/claude-haiku-4-5"]'
-    SIDE_B_FRONTIER="anthropic/claude-opus-5-5, anthropic/claude-fable-5-1"
+    SIDE_B_FRONTIER="anthropic/claude-opus-5-6, anthropic/claude-fable-5-2"
     SIDE_B_STRONG="$ANTH_STRONG"
-    SIDE_B_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-5"]'
+    SIDE_B_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-6"]'
     SIDE_B_CHAIN_STRONG='["anthropic/claude-haiku-4-5"]'
     ;;
 esac
 
 # Shared worker pool. The worker-pool extension written below alternates each
 # pooled spawn between an Anthropic-first lane (_a) and an OpenAI-first lane
-# (_b): four parallel `task` spawns run two Sonnet 5.5 and two GPT-6 Luna
+# (_b): four parallel `task` spawns run two Sonnet 5.6 and two GPT-6 Luna
 # workers, and `sonic` executors alternate Haiku and GPT-6 Luna. Without the
 # extension every spawn takes lane _a. The anthropic profile puts both lanes
 # on Claude.
 # A subagent whose alias expands to several models falls back only through the
 # rest of that list; retry.fallbackChains.<role> is not consulted. Keep each
 # lane's full fallback sequence inline.
-WORKER_A="anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
-WORKER_B="openai-codex/gpt-6-luna, anthropic/claude-sonnet-5-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
+WORKER_A="anthropic/claude-sonnet-5-6, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
+WORKER_B="openai-codex/gpt-6-luna, anthropic/claude-sonnet-5-6, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
 EXECUTOR_A="anthropic/claude-haiku-4-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash"
 EXECUTOR_B="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash"
-TESTER="anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna"
+TESTER="anthropic/claude-sonnet-5-6, openai-codex/gpt-6-luna"
 SCOUT="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5"
 MICRO="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5"
 CHAIN_SMOL='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
 CHAIN_TINY='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
 CHAIN_COMMIT='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
-CHAIN_VISION='["anthropic/claude-sonnet-5-5","openrouter/deepseek/deepseek-v4-pro"]'
+CHAIN_VISION='["anthropic/claude-sonnet-5-6","openrouter/deepseek/deepseek-v4-pro"]'
 V_MODEL_PROVIDER_ORDER='["anthropic","openai-codex","openrouter"]'
 if [ "$PROFILE" = anthropic ]; then
-  WORKER_A="anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5"
+  WORKER_A="anthropic/claude-sonnet-5-6, anthropic/claude-haiku-4-5"
   WORKER_B="$WORKER_A"
   EXECUTOR_A="anthropic/claude-haiku-4-5, anthropic/claude-haiku-5-5"
   EXECUTOR_B="$EXECUTOR_A"
-  TESTER="anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5"
+  TESTER="anthropic/claude-sonnet-5-6, anthropic/claude-haiku-4-5"
   SCOUT="anthropic/claude-haiku-4-5"
   MICRO="anthropic/claude-haiku-4-5"
   CHAIN_SMOL='["anthropic/claude-haiku-5-5"]'

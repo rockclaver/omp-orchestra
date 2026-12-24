@@ -20,19 +20,19 @@ On subscription plans, cost is the quota window, not a per-token price. The orch
 
 | Tier | `claude` profile value | `codex` profile value | Job |
 |---|---|---|---|
-| `frontier_a` | `anthropic/claude-fable-5-1, anthropic/claude-opus-5-5` | `openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna` | Primary frontier side |
-| `frontier_b` | `openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna` | `anthropic/claude-fable-5-1, anthropic/claude-opus-5-5` | Independent frontier side |
-| `strong_a` | `anthropic/claude-sonnet-5-5` | `openai-codex/gpt-6-luna` | Primary strong side |
-| `strong_b` | `openai-codex/gpt-6-luna` | `anthropic/claude-sonnet-5-5` | Independent strong side |
-| `worker_a` | `anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash` | same | Implementer pool, Anthropic lane (`task` agent) |
-| `worker_b` | `openai-codex/gpt-6-luna, anthropic/claude-sonnet-5-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash` | same | Implementer pool, OpenAI lane (`task` agent) |
+| `frontier_a` | `anthropic/claude-fable-5-2, anthropic/claude-opus-5-6` | `openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna` | Primary frontier side |
+| `frontier_b` | `openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna` | `anthropic/claude-fable-5-2, anthropic/claude-opus-5-6` | Independent frontier side |
+| `strong_a` | `anthropic/claude-sonnet-5-6` | `openai-codex/gpt-6-luna` | Primary strong side |
+| `strong_b` | `openai-codex/gpt-6-luna` | `anthropic/claude-sonnet-5-6` | Independent strong side |
+| `worker_a` | `anthropic/claude-sonnet-5-6, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash` | same | Implementer pool, Anthropic lane (`task` agent) |
+| `worker_b` | `openai-codex/gpt-6-luna, anthropic/claude-sonnet-5-6, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash` | same | Implementer pool, OpenAI lane (`task` agent) |
 | `executor_a` | `anthropic/claude-haiku-4-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash` | same | Executor pool, Anthropic lane (`sonic` agent) |
 | `executor_b` | `openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash` | same | Executor pool, OpenAI lane (`sonic` agent) |
-| `tester` | `anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna` | same | Tester agent |
+| `tester` | `anthropic/claude-sonnet-5-6, openai-codex/gpt-6-luna` | same | Tester agent |
 | `scout` | `openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5` | same | High-volume exploration |
 | `micro` | `openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5` | same | Background work |
 
-The `anthropic` profile uses: `frontier_a` = `anthropic/claude-fable-5-1, anthropic/claude-opus-5-5`; `frontier_b` = `anthropic/claude-opus-5-5, anthropic/claude-fable-5-1`; `strong_a` and `strong_b` = `anthropic/claude-sonnet-5-5`; both worker lanes = `anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5`; both executor lanes = `anthropic/claude-haiku-4-5, anthropic/claude-haiku-5-5`; `tester` = `anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5`; `scout` and `micro` = `anthropic/claude-haiku-4-5`. Its fallback chains stay on Anthropic: frontier roles fall to `claude-sonnet-5-5`, strong roles and `vision` to `claude-haiku-4-5`, and `smol`/`tiny`/`commit` to `claude-haiku-5-5`.
+The `anthropic` profile uses: `frontier_a` = `anthropic/claude-fable-5-2, anthropic/claude-opus-5-6`; `frontier_b` = `anthropic/claude-opus-5-6, anthropic/claude-fable-5-2`; `strong_a` and `strong_b` = `anthropic/claude-sonnet-5-6`; both worker lanes = `anthropic/claude-sonnet-5-6, anthropic/claude-haiku-4-5`; both executor lanes = `anthropic/claude-haiku-4-5, anthropic/claude-haiku-5-5`; `tester` = `anthropic/claude-sonnet-5-6, anthropic/claude-haiku-4-5`; `scout` and `micro` = `anthropic/claude-haiku-4-5`. Its fallback chains stay on Anthropic: frontier roles fall to `claude-sonnet-5-6`, strong roles and `vision` to `claude-haiku-4-5`, and `smol`/`tiny`/`commit` to `claude-haiku-5-5`.
 
 | Role | Mapping | Job |
 |---|---|---|
@@ -53,7 +53,7 @@ Agent overrides (`task.agentModelOverrides`): `Tester` → `@tester:medium`, `so
 
 omp resolves a role to its first available model, so one role alone can't spread workers across vendors. The installed extension `omp-orchestra-worker-pool.ts` hooks `before_subagent_spawn` and alternates each pooled spawn between lane `_a` (Anthropic-first) and lane `_b` (OpenAI-first):
 
-- `task` agents alternate `@worker_a` / `@worker_b`: a batch of four runs two `claude-sonnet-5-5` and two `gpt-6-luna` workers at once. In the `anthropic` profile both lanes are the same, so the rotation changes nothing.
+- `task` agents alternate `@worker_a` / `@worker_b`: a batch of four runs two `claude-sonnet-5-6` and two `gpt-6-luna` workers at once. In the `anthropic` profile both lanes are the same, so the rotation changes nothing.
 - `sonic` executors alternate `@executor_a` / `@executor_b`: `claude-haiku-4-5` and `gpt-6-luna`.
 - The rotation is per agent type and process-wide, and it keeps the role's thinking suffix (`:medium`). Spawns with an explicit model (for example `^`-tagged `m1` agents) carry no role and are left alone.
 - Without the extension, every pooled spawn takes lane `_a`.
@@ -76,7 +76,7 @@ Subagents are different: when an agent's alias expands to several models, omp fa
 | `advisor` | `claude`: `openai-codex/gpt-5.6-luna` → `openrouter/deepseek/deepseek-v4-pro`; `codex`: `openrouter/deepseek/deepseek-v4-pro` |
 | `smol` | `openai-codex/gpt-5.6-luna` → `openrouter/deepseek/deepseek-v4-flash` |
 | `tiny`, `commit` | `openai-codex/gpt-5.6-luna` → `openrouter/deepseek/deepseek-v4-flash` |
-| `vision` | `anthropic/claude-sonnet-5-5` → `openrouter/deepseek/deepseek-v4-pro` |
+| `vision` | `anthropic/claude-sonnet-5-6` → `openrouter/deepseek/deepseek-v4-pro` |
 
 ## Plain-language replies
 
