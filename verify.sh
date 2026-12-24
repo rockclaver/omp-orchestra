@@ -6,6 +6,7 @@
 #   ./verify.sh --no-drift   # omit install.sh comparison
 #   ./verify.sh task smol    # probe only these roles
 #   ./verify.sh --profile codex
+#   ./verify.sh --profile anthropic   # single-vendor install
 set -eu
 
 command -v omp >/dev/null 2>&1 || { printf 'FAIL: omp is not on PATH\n' >&2; exit 1; }
@@ -154,9 +155,10 @@ check_cheap_chains() {
       n = split($2, values, /,/) 
       for (i = 1; i <= n; i++) {
         gsub(/^[ \t]+|[ \t]+$/, "", values[i])
-        if (values[i] !~ /^google-antigravity\// &&
-            values[i] !~ /^openrouter\// &&
-            values[i] != "openai-codex/gpt-6-luna")
+        if (values[i] !~ /^openrouter\// &&
+            values[i] !~ /^anthropic\/claude-haiku-/ &&
+            values[i] != "openai-codex/gpt-6-luna" &&
+            values[i] != "openai-codex/gpt-5.6-luna")
           printf "%s=%s ", $1, values[i]
       }
     }' "$TMP/chains")
@@ -165,13 +167,27 @@ check_cheap_chains() {
 
 printf '==> static routing\n'
 check_aliases
-check_vendor_relation 'default vendor equals plan' @default = @plan
-check_vendor_relation 'default vendor differs from slow' @default '!' @slow
-check_vendor_relation 'default vendor differs from advisor' @default '!' @advisor
-# The worker pool alternates spawns between lane _a and lane _b, so each pair
-# must start on different vendors.
-check_vendor_relation 'worker lanes start on different vendors' @worker_a '!' @worker_b
-check_vendor_relation 'executor lanes start on different vendors' @executor_a '!' @executor_b
+# A single-provider modelProviderOrder (the anthropic profile) cannot review
+# across vendors; there the reviewer must at least start on a different model.
+if [ "$(omp config get modelProviderOrder | tr -d ' \n')" = '["anthropic"]' ]; then
+  printf 'skip: cross-vendor checks (single-vendor provider order)\n'
+  check_vendor_relation 'default vendor equals plan' @default = @plan
+  plan_model=$(resolve @plan 2>/dev/null || printf '')
+  slow_model=$(resolve @slow 2>/dev/null || printf '')
+  if [ -n "$plan_model" ] && [ -n "$slow_model" ] && [ "$plan_model" != "$slow_model" ]; then
+    printf 'ok: slow starts on a different model than plan\n'
+  else
+    fail "slow starts on a different model than plan ($plan_model vs $slow_model)"
+  fi
+else
+  check_vendor_relation 'default vendor equals plan' @default = @plan
+  check_vendor_relation 'default vendor differs from slow' @default '!' @slow
+  check_vendor_relation 'default vendor differs from advisor' @default '!' @advisor
+  # The worker pool alternates spawns between lane _a and lane _b, so each pair
+  # must start on different vendors.
+  check_vendor_relation 'worker lanes start on different vendors' @worker_a '!' @worker_b
+  check_vendor_relation 'executor lanes start on different vendors' @executor_a '!' @executor_b
+fi
 # Tester and sonic are the required agent-model overrides.
 if [ -n "$(override_value Tester)" ]; then printf 'ok: Tester override present\n'; else fail 'Tester override present'; fi
 if [ "$(override_value sonic)" = '@executor_a:medium' ]; then
@@ -184,6 +200,12 @@ if [ -f "$EXTENSION" ]; then
   printf 'ok: worker pool extension installed\n'
 else
   fail "worker pool extension installed ($EXTENSION missing)"
+fi
+RULE="$(omp config path)/rules/omp-orchestra-plain-language.md"
+if [ -f "$RULE" ]; then
+  printf 'ok: plain-language rule installed\n'
+else
+  fail "plain-language rule installed ($RULE missing)"
 fi
 check_cheap_chains
 
@@ -221,6 +243,12 @@ else
     printf 'ok: drift worker pool extension\n'
   else
     fail 'drift worker pool extension'
+  fi
+  sh "$INSTALL" --print-rule > "$TMP/rule"
+  if [ -f "$RULE" ] && cmp -s "$TMP/rule" "$RULE"; then
+    printf 'ok: drift plain-language rule\n'
+  else
+    fail 'drift plain-language rule'
   fi
 fi
 

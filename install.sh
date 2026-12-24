@@ -26,20 +26,23 @@ for ARG in "$@"; do
     --print-extension)
       PRINT=2
       ;;
-    claude|codex)
+    --print-rule)
+      PRINT=3
+      ;;
+    claude|codex|anthropic)
       [ "$PROFILE_ARG" -eq 0 ] || fail "multiple profiles specified"
       PROFILE="$ARG"
       PROFILE_ARG=1
       ;;
     *)
-      fail "unknown profile '$ARG' (valid: claude, codex)"
+      fail "unknown profile '$ARG' (valid: claude, codex, anthropic)"
       ;;
   esac
 done
 
 case "$PROFILE" in
-  claude|codex) ;;
-  *) fail "unknown profile '$PROFILE' (valid: claude, codex)" ;;
+  claude|codex|anthropic) ;;
+  *) fail "unknown profile '$PROFILE' (valid: claude, codex, anthropic)" ;;
 esac
 
 if [ "$PRINT" -eq 0 ]; then
@@ -50,12 +53,12 @@ fi
 # ── Tier table ────────────────────────────────────────────────────────────────
 ANTH_FRONTIER="anthropic/claude-fable-5-1, anthropic/claude-opus-5-5"
 ANTH_STRONG="anthropic/claude-sonnet-5-5"
-ANTH_CHAIN_FRONTIER='["google-antigravity/claude-opus-4-6","openrouter/deepseek/deepseek-v4-pro"]'
-ANTH_CHAIN_STRONG='["google-antigravity/claude-sonnet-4-6","openrouter/deepseek/deepseek-v4-pro"]'
-OAI_FRONTIER="openai-codex/gpt-6-astra, openai-codex/gpt-6.1-sol"
-OAI_STRONG="openai-codex/gpt-6.1-sol"
-OAI_CHAIN_FRONTIER='["openai-codex/gpt-6.1-sol","openai-codex/gpt-6-sol","openrouter/deepseek/deepseek-v4-pro"]'
-OAI_CHAIN_STRONG='["openai-codex/gpt-6-luna","google-antigravity/gemini-3.1-pro","openrouter/deepseek/deepseek-v4-pro"]'
+ANTH_CHAIN_FRONTIER='["openrouter/deepseek/deepseek-v4-pro"]'
+ANTH_CHAIN_STRONG='["openrouter/deepseek/deepseek-v4-pro"]'
+OAI_FRONTIER="openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna"
+OAI_STRONG="openai-codex/gpt-6-luna"
+OAI_CHAIN_FRONTIER='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-pro"]'
+OAI_CHAIN_STRONG='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-pro"]'
 
 case "$PROFILE" in
   claude)
@@ -78,31 +81,58 @@ case "$PROFILE" in
     SIDE_B_CHAIN_FRONTIER="$ANTH_CHAIN_FRONTIER"
     SIDE_B_CHAIN_STRONG="$ANTH_CHAIN_STRONG"
     ;;
+  anthropic)
+    # Single-vendor: no cross-vendor review is possible, so the reviewer side
+    # starts on a different Claude model than the planner side instead.
+    SIDE_A_FRONTIER="$ANTH_FRONTIER"
+    SIDE_A_STRONG="$ANTH_STRONG"
+    SIDE_A_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-5"]'
+    SIDE_A_CHAIN_STRONG='["anthropic/claude-haiku-4-5"]'
+    SIDE_B_FRONTIER="anthropic/claude-opus-5-5, anthropic/claude-fable-5-1"
+    SIDE_B_STRONG="$ANTH_STRONG"
+    SIDE_B_CHAIN_FRONTIER='["anthropic/claude-sonnet-5-5"]'
+    SIDE_B_CHAIN_STRONG='["anthropic/claude-haiku-4-5"]'
+    ;;
 esac
 
 # Shared worker pool. The worker-pool extension written below alternates each
 # pooled spawn between an Anthropic-first lane (_a) and an OpenAI-first lane
-# (_b): four parallel `task` spawns run two Sonnet 5.5 and two GPT-6.1 Sol
+# (_b): four parallel `task` spawns run two Sonnet 5.5 and two GPT-6 Luna
 # workers, and `sonic` executors alternate Haiku and GPT-6 Luna. Without the
-# extension every spawn takes lane _a.
+# extension every spawn takes lane _a. The anthropic profile puts both lanes
+# on Claude.
 # A subagent whose alias expands to several models falls back only through the
 # rest of that list; retry.fallbackChains.<role> is not consulted. Keep each
 # lane's full fallback sequence inline.
-WORKER_A="anthropic/claude-sonnet-5-5, openai-codex/gpt-6.1-sol, openai-codex/gpt-6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
-WORKER_B="openai-codex/gpt-6.1-sol, anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
-EXECUTOR_A="anthropic/claude-haiku-4-5, openai-codex/gpt-6-luna, google-antigravity/gemini-3.5-flash, openrouter/deepseek/deepseek-v4-flash"
-EXECUTOR_B="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5, google-antigravity/gemini-3.5-flash, openrouter/deepseek/deepseek-v4-flash"
+WORKER_A="anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
+WORKER_B="openai-codex/gpt-6-luna, anthropic/claude-sonnet-5-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-pro, openrouter/deepseek/deepseek-v4-flash"
+EXECUTOR_A="anthropic/claude-haiku-4-5, openai-codex/gpt-6-luna, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash"
+EXECUTOR_B="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5, openai-codex/gpt-5.6-luna, openrouter/deepseek/deepseek-v4-flash"
 TESTER="anthropic/claude-sonnet-5-5, openai-codex/gpt-6-luna"
-SCOUT="google-antigravity/gemini-3.5-flash, openai-codex/gpt-6-luna"
-MICRO="google-antigravity/gemini-3.5-flash-lite, google-antigravity/gemini-3.1-flash-lite"
-CHAIN_SMOL='["google-antigravity/gemini-3.1-flash-lite","openai-codex/gpt-6-luna","openrouter/deepseek/deepseek-v4-flash"]'
-CHAIN_TINY='["google-antigravity/gemini-3.1-flash-lite","openrouter/deepseek/deepseek-v4-flash"]'
-CHAIN_COMMIT='["google-antigravity/gemini-3.1-flash-lite","openrouter/deepseek/deepseek-v4-flash"]'
+SCOUT="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5"
+MICRO="openai-codex/gpt-6-luna, anthropic/claude-haiku-4-5"
+CHAIN_SMOL='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
+CHAIN_TINY='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
+CHAIN_COMMIT='["openai-codex/gpt-5.6-luna","openrouter/deepseek/deepseek-v4-flash"]'
 CHAIN_VISION='["anthropic/claude-sonnet-5-5","openrouter/deepseek/deepseek-v4-pro"]'
+V_MODEL_PROVIDER_ORDER='["anthropic","openai-codex","openrouter"]'
+if [ "$PROFILE" = anthropic ]; then
+  WORKER_A="anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5"
+  WORKER_B="$WORKER_A"
+  EXECUTOR_A="anthropic/claude-haiku-4-5, anthropic/claude-haiku-5-5"
+  EXECUTOR_B="$EXECUTOR_A"
+  TESTER="anthropic/claude-sonnet-5-5, anthropic/claude-haiku-4-5"
+  SCOUT="anthropic/claude-haiku-4-5"
+  MICRO="anthropic/claude-haiku-4-5"
+  CHAIN_SMOL='["anthropic/claude-haiku-5-5"]'
+  CHAIN_TINY='["anthropic/claude-haiku-5-5"]'
+  CHAIN_COMMIT='["anthropic/claude-haiku-5-5"]'
+  CHAIN_VISION='["anthropic/claude-haiku-4-5"]'
+  V_MODEL_PROVIDER_ORDER='["anthropic"]'
+fi
 
 # Build each config value once. Keep JSON compact: --print is a machine contract.
-V_MODEL_ROLES='{"frontier_a":"'"$SIDE_A_FRONTIER"'","frontier_b":"'"$SIDE_B_FRONTIER"'","strong_a":"'"$SIDE_A_STRONG"'","strong_b":"'"$SIDE_B_STRONG"'","worker_a":"'"$WORKER_A"'","worker_b":"'"$WORKER_B"'","executor_a":"'"$EXECUTOR_A"'","executor_b":"'"$EXECUTOR_B"'","tester":"'"$TESTER"'","scout":"'"$SCOUT"'","micro":"'"$MICRO"'","default":"@strong_a:medium","plan":"@frontier_a:high","slow":"@frontier_b:xhigh","advisor":"@strong_b:high","task":"@worker_a:medium","smol":"@scout","tiny":"@micro","commit":"@micro","designer":"@strong_a:medium","vision":"google-antigravity/gemini-3.1-pro, @strong_a"}'
-V_MODEL_PROVIDER_ORDER='["anthropic","openai-codex","google-antigravity","openrouter"]'
+V_MODEL_ROLES='{"frontier_a":"'"$SIDE_A_FRONTIER"'","frontier_b":"'"$SIDE_B_FRONTIER"'","strong_a":"'"$SIDE_A_STRONG"'","strong_b":"'"$SIDE_B_STRONG"'","worker_a":"'"$WORKER_A"'","worker_b":"'"$WORKER_B"'","executor_a":"'"$EXECUTOR_A"'","executor_b":"'"$EXECUTOR_B"'","tester":"'"$TESTER"'","scout":"'"$SCOUT"'","micro":"'"$MICRO"'","default":"@strong_a:medium","plan":"@frontier_a:high","slow":"@frontier_b:xhigh","advisor":"@strong_b:high","task":"@worker_a:medium","smol":"@scout","tiny":"@micro","commit":"@micro","designer":"@strong_a:medium","vision":"@strong_a"}'
 V_DEFAULT_THINKING_LEVEL='auto'
 V_CHAINS='{"default":'"$SIDE_A_CHAIN_STRONG"',"designer":'"$SIDE_A_CHAIN_STRONG"',"plan":'"$SIDE_A_CHAIN_FRONTIER"',"slow":'"$SIDE_B_CHAIN_FRONTIER"',"advisor":'"$SIDE_B_CHAIN_STRONG"',"smol":'"$CHAIN_SMOL"',"tiny":'"$CHAIN_TINY"',"commit":'"$CHAIN_COMMIT"',"vision":'"$CHAIN_VISION"'}'
 V_USAGE_AWARE_FALLBACK='true'
@@ -114,6 +144,10 @@ V_TASK_AGENT_MODEL_OVERRIDES='{"Tester":"@tester:medium","sonic":"@executor_a:me
 V_TASK_SHOW_RESOLVED_MODEL_BADGE='true'
 V_TASK_ENABLE_LSP='true'
 V_TASK_EAGER='preferred'
+# The bundled `default` personality tells the main session to assume a
+# technical reader and write in fragments, which fights the plain-language
+# rule below. Subagents always run with no personality.
+V_PERSONALITY='none'
 
 # Pool routing lives in omp's before_subagent_spawn hook. POOLS maps the
 # spawn's pre-expansion role (`task` for the bundled task agent, `executor_a`
@@ -146,8 +180,36 @@ export default function workerPool(pi: ExtensionAPI) {
 EXTENSION
 }
 
+# Always-apply rule: carried on every request of the main session and inherited
+# by every task subagent, whichever model serves it.
+plain_language_rule() {
+  cat <<'RULE'
+---
+# Written by omp-orchestra install.sh; local edits are overwritten.
+description: Plain-language replies for every model
+alwaysApply: true
+---
+# How to talk to the user
+
+Write so a smart person outside your field understands on the first read.
+
+- Use short, simple sentences. One idea per sentence.
+- Use everyday words. Say "use", not "leverage"; "start", not "instantiate"; "check", not "validate".
+- Use a technical term only when no plain word does the job. Explain it in a few words the first time.
+- Give the answer or result first. Then add only the details that matter.
+- Skip filler, warm-ups, recaps, and long paragraphs. Use a short list when there are several points.
+- Do not use arrow shorthand, symbol chains, or clipped fragments the reader has to decode.
+- Keep exact things exact: file paths, commands, code, error text, and numbers stay as they are, in code formatting.
+- Say clearly what you are unsure about. When there are options, explain the trade-off in plain words and pick the safe one.
+- If the user's plan has a risk, say so plainly, show why, and suggest a better way. If they still choose their way, do it.
+- Write task briefs and reports for other agents the same way. Shorter wording must not drop facts.
+
+This rule is about wording, not effort. Keep the work itself thorough and correct.
+RULE
+}
+
 apply_or_print() {
-  for KEY in modelRoles modelProviderOrder defaultThinkingLevel retry.fallbackChains retry.usageAwareFallback retry.usageReservePct retry.usageReservePolicy advisor.enabled advisor.syncBacklog task.agentModelOverrides task.showResolvedModelBadge task.enableLsp task.eager; do
+  for KEY in modelRoles modelProviderOrder defaultThinkingLevel retry.fallbackChains retry.usageAwareFallback retry.usageReservePct retry.usageReservePolicy advisor.enabled advisor.syncBacklog task.agentModelOverrides task.showResolvedModelBadge task.enableLsp task.eager personality; do
     case "$KEY" in
       modelRoles) VALUE="$V_MODEL_ROLES" ;;
       modelProviderOrder) VALUE="$V_MODEL_PROVIDER_ORDER" ;;
@@ -162,6 +224,7 @@ apply_or_print() {
       task.showResolvedModelBadge) VALUE="$V_TASK_SHOW_RESOLVED_MODEL_BADGE" ;;
       task.enableLsp) VALUE="$V_TASK_ENABLE_LSP" ;;
       task.eager) VALUE="$V_TASK_EAGER" ;;
+      personality) VALUE="$V_PERSONALITY" ;;
     esac
     if [ "$PRINT" -eq 1 ]; then
       printf '%s\t%s\n' "$KEY" "$VALUE"
@@ -178,6 +241,10 @@ if [ "$PRINT" -eq 1 ]; then
 fi
 if [ "$PRINT" -eq 2 ]; then
   worker_pool_extension
+  exit 0
+fi
+if [ "$PRINT" -eq 3 ]; then
+  plain_language_rule
   exit 0
 fi
 
@@ -218,18 +285,27 @@ Especially watch for:
 - Claims of verification without an actual run of the relevant test or command.
 
 Interrupt (`concern`/`blocker`) only for material risk or wasted-work trajectories. Otherwise stay silent — silence is the correct expression of "no concerns".
+
+Write every note in plain language: short sentences, everyday words, the problem first, then why it matters and what to do. Use a technical term only when no plain word works. Keep file paths, commands, code, and error text exact.
 WATCHDOG
 say "    ok: WATCHDOG.md"
 mkdir -p "$AGENT_DIR/extensions"
 worker_pool_extension > "$AGENT_DIR/extensions/omp-orchestra-worker-pool.ts"
 say "    ok: extensions/omp-orchestra-worker-pool.ts"
+mkdir -p "$AGENT_DIR/rules"
+plain_language_rule > "$AGENT_DIR/rules/omp-orchestra-plain-language.md"
+say "    ok: rules/omp-orchestra-plain-language.md"
 
 say ""
 say "==> Done. New sessions pick this up automatically."
 say ""
 say "    Provider logins (roles degrade to the next chain entry if one is missing):"
-say "      omp   ->  /login  ->  Anthropic (Claude), OpenAI Codex (ChatGPT plan),"
-say "                            Google Antigravity (free tier), OpenRouter (API key)"
+if [ "$PROFILE" = anthropic ]; then
+  say "      omp   ->  /login  ->  Anthropic (Claude)"
+else
+  say "      omp   ->  /login  ->  Anthropic (Claude), OpenAI Codex (ChatGPT plan),"
+  say "                            OpenRouter (API key, optional)"
+fi
 if [ "$BACKED_UP" = 1 ]; then
   say ""
   say "    Restore your previous config:"
